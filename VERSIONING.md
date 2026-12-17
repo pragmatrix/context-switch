@@ -19,7 +19,7 @@ root `Cargo.toml`); all member crates inherit it via `version.workspace = true`.
 
 | Version | Change |
 |---------|--------|
-| 3.10.2  | google-dialog: bill Gemini usage tokens without a modality as text (ADR 0007) and log each usage report |
+| 3.10.2  | google-dialog: bill Gemini usage tokens without a modality as text (ADR 0007) |
 | 3.10.1  | gemini-live: read Vertex AI `candidates` usage fields so Agent Platform response tokens are billed |
 | 3.10.0  | google-dialog: Vertex AI auth-failure reporting and Agent Platform endpoint routing |
 | 3.9.0   | google-dialog: Gemini 3.8 Live models and interaction semantics |

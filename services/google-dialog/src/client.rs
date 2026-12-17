@@ -2,7 +2,7 @@ use std::mem;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
-use tracing::{debug, info, trace};
+use tracing::{debug, info, trace, warn};
 
 use gemini_live::transport::{Auth, BearerTokenProvider, Endpoint, TransportConfig};
 use gemini_live::types::{
@@ -585,12 +585,10 @@ fn bill_usage(
     billing_scope: &str,
     usage: UsageMetadata,
 ) -> Result<()> {
-    let records = usage_records(&usage)?;
-    info!(?records, "Billing Gemini usage");
     output.billing_records(
         None,
         Some(billing_scope.into()),
-        records,
+        usage_records(&usage)?,
         BillingSchedule::Now,
     )?;
     Ok(())
@@ -602,11 +600,9 @@ fn bill_usage(
 /// such as the tool declarations and the function calls. Those are billed as
 /// text, so the records add up to the totals (ADR 0007).
 fn usage_records(usage: &UsageMetadata) -> Result<[BillingRecord; 9]> {
-    let prompt_unattributed = unattributed(usage.prompt_token_count, &usage.prompt_tokens_details)
-        .context("Invalid Gemini usage: prompt tokens less than their modality details")?;
+    let prompt_unattributed = unattributed(usage.prompt_token_count, &usage.prompt_tokens_details);
     let response_unattributed =
-        unattributed(usage.response_token_count, &usage.response_tokens_details)
-            .context("Invalid Gemini usage: response tokens less than their modality details")?;
+        unattributed(usage.response_token_count, &usage.response_tokens_details);
 
     let prompt_audio_total = modality_count(&usage.prompt_tokens_details, "AUDIO");
     let prompt_text_total = modality_count(&usage.prompt_tokens_details, "TEXT");
@@ -638,13 +634,19 @@ fn usage_records(usage: &UsageMetadata) -> Result<[BillingRecord; 9]> {
 }
 
 /// Returns the tokens of `total` that no modality in `details` accounts for.
-fn unattributed(total: u32, details: &Option<Vec<ModalityTokenCount>>) -> Option<usize> {
+///
+/// Details that exceed the total only log a warning, because a malformed usage
+/// report must not end the conversation. The details are billed as they are.
+fn unattributed(total: u32, details: &Option<Vec<ModalityTokenCount>>) -> usize {
     let attributed: usize = details
         .iter()
         .flatten()
         .map(|detail| detail.token_count as usize)
         .sum();
-    (total as usize).checked_sub(attributed)
+    (total as usize).checked_sub(attributed).unwrap_or_else(|| {
+        warn!(total, attributed, "Gemini usage details exceed their total");
+        0
+    })
 }
 
 fn modality_count(details: &Option<Vec<ModalityTokenCount>>, modality: &str) -> usize {
@@ -667,8 +669,9 @@ mod tests {
 
     use super::*;
 
-    /// A usage report Gemini 3.8 Live sent for a function call: the prompt
-    /// details leave 67 tokens unexplained, and the response has no details.
+    /// Bills the tokens a Gemini 3.8 Live function-call report leaves
+    /// unexplained as text. The prompt details miss 67 tokens, and the response
+    /// has no details.
     #[test]
     fn usage_records_bill_unattributed_tokens_as_text() {
         let usage: UsageMetadata = serde_json::from_value(serde_json::json!({
