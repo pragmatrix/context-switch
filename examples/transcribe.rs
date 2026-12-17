@@ -97,6 +97,7 @@ struct ProviderArgs<'a> {
 async fn main() -> Result<()> {
     dotenvy::dotenv_override()?;
     tracing_subscriber::fmt::init();
+    context_switch::install_tls_crypto_provider();
 
     let args = Args::parse();
     let language = if args.language.is_empty() {

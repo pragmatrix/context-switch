@@ -1,6 +1,7 @@
 mod audio_tracer;
 mod context_switch;
 mod protocol;
+mod tls;
 
 #[cfg(test)]
 mod tests;
@@ -10,6 +11,7 @@ pub use context_switch::*;
 pub use context_switch_core::*;
 pub use protocol::*;
 pub use speech_gate::make_speech_gate_processor;
+pub use tls::install_tls_crypto_provider;
 
 pub mod services {
     pub use aristech::AristechSynthesize;

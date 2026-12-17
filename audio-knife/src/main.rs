@@ -66,6 +66,7 @@ async fn main() -> Result<()> {
         info!("Environment variables loaded from {env_path:?}");
     }
 
+    context_switch::install_tls_crypto_provider();
     selftest::run();
 
     let addr = {

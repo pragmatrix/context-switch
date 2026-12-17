@@ -19,6 +19,7 @@ root `Cargo.toml`); all member crates inherit it via `version.workspace = true`.
 
 | Version | Change |
 |---------|--------|
+| 3.10.3  | TLS: aws-lc-rs as the process-wide rustls provider, for post-quantum key exchange |
 | 3.10.2  | google-dialog: bill Gemini usage tokens without a modality as text (ADR 0007) |
 | 3.10.1  | gemini-live: read Vertex AI `candidates` usage fields so Agent Platform response tokens are billed |
 | 3.10.0  | google-dialog: Vertex AI auth-failure reporting and Agent Platform endpoint routing |

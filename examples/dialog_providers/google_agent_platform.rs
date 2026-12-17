@@ -15,7 +15,7 @@ use crate::{FunctionCall, get_time_parameters_schema};
 
 pub struct GoogleAgentPlatformProvider;
 
-pub const DEFAULT_MODEL: &str = "gemini-live-2.5-flash-native-audio";
+pub const DEFAULT_MODEL: &str = "gemini-3.8-live";
 
 #[async_trait(?Send)]
 impl ProviderApi for GoogleAgentPlatformProvider {
