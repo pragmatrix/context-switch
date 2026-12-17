@@ -598,11 +598,19 @@ fn bill_usage(
 ///
 /// The token totals also count tokens that no modality detail accounts for,
 /// such as the tool declarations and the function calls. Those are billed as
-/// text, so the records add up to the totals (ADR 0007).
+/// text, so the records add up to the totals (ADR 0007). Vertex AI sends the
+/// response counts under their `candidates` names.
 fn usage_records(usage: &UsageMetadata) -> Result<[BillingRecord; 9]> {
+    let (response_count, response_details) = if usage.response_token_count != 0 {
+        (usage.response_token_count, &usage.response_tokens_details)
+    } else {
+        (
+            usage.candidates_token_count,
+            &usage.candidates_tokens_details,
+        )
+    };
     let prompt_unattributed = unattributed(usage.prompt_token_count, &usage.prompt_tokens_details);
-    let response_unattributed =
-        unattributed(usage.response_token_count, &usage.response_tokens_details);
+    let response_unattributed = unattributed(response_count, response_details);
 
     let prompt_audio_total = modality_count(&usage.prompt_tokens_details, "AUDIO");
     let prompt_text_total = modality_count(&usage.prompt_tokens_details, "TEXT");
@@ -610,8 +618,8 @@ fn usage_records(usage: &UsageMetadata) -> Result<[BillingRecord; 9]> {
     let cached_text = modality_count(&usage.cache_tokens_details, "TEXT");
     let tool_audio = modality_count(&usage.tool_use_prompt_tokens_details, "AUDIO");
     let tool_text = modality_count(&usage.tool_use_prompt_tokens_details, "TEXT");
-    let response_audio = modality_count(&usage.response_tokens_details, "AUDIO");
-    let response_text = modality_count(&usage.response_tokens_details, "TEXT");
+    let response_audio = modality_count(response_details, "AUDIO");
+    let response_text = modality_count(response_details, "TEXT");
 
     let prompt_audio = prompt_audio_total
         .checked_sub(cached_audio + tool_audio)
@@ -700,5 +708,27 @@ mod tests {
         assert_eq!(count("tokens:output:text"), expected(14));
         assert_eq!(count("tokens:output:audio"), expected(0));
         assert_eq!(count("tokens:thoughts"), expected(53));
+    }
+
+    /// Bills Vertex AI's response counts, which arrive under their
+    /// `candidates` names and would otherwise be billed as zero.
+    #[test]
+    fn usage_records_bill_vertex_candidates_counts() {
+        let usage: UsageMetadata = serde_json::from_value(serde_json::json!({
+            "promptTokenCount": 100,
+            "promptTokensDetails": [{"modality": "AUDIO", "tokenCount": 100}],
+            "candidatesTokenCount": 50,
+            "candidatesTokensDetails": [{"modality": "AUDIO", "tokenCount": 50}],
+            "totalTokenCount": 150
+        }))
+        .unwrap();
+
+        let records = usage_records(&usage).unwrap();
+
+        let output_audio = records
+            .iter()
+            .find(|record| record.name == "tokens:output:audio")
+            .map(|record| record.value.clone());
+        assert_eq!(output_audio, Some(BillingRecordValue::Count { count: 50 }));
     }
 }
