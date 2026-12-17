@@ -585,6 +585,29 @@ fn bill_usage(
     billing_scope: &str,
     usage: UsageMetadata,
 ) -> Result<()> {
+    let records = usage_records(&usage)?;
+    info!(?records, "Billing Gemini usage");
+    output.billing_records(
+        None,
+        Some(billing_scope.into()),
+        records,
+        BillingSchedule::Now,
+    )?;
+    Ok(())
+}
+
+/// Splits one usage report into billing records by modality.
+///
+/// The token totals also count tokens that no modality detail accounts for,
+/// such as the tool declarations and the function calls. Those are billed as
+/// text, so the records add up to the totals (ADR 0007).
+fn usage_records(usage: &UsageMetadata) -> Result<[BillingRecord; 9]> {
+    let prompt_unattributed = unattributed(usage.prompt_token_count, &usage.prompt_tokens_details)
+        .context("Invalid Gemini usage: prompt tokens less than their modality details")?;
+    let response_unattributed =
+        unattributed(usage.response_token_count, &usage.response_tokens_details)
+            .context("Invalid Gemini usage: response tokens less than their modality details")?;
+
     let prompt_audio_total = modality_count(&usage.prompt_tokens_details, "AUDIO");
     let prompt_text_total = modality_count(&usage.prompt_tokens_details, "TEXT");
     let cached_audio = modality_count(&usage.cache_tokens_details, "AUDIO");
@@ -601,25 +624,27 @@ fn bill_usage(
         .checked_sub(cached_text + tool_text)
         .context("Invalid Gemini usage: prompt text tokens less than cached+tool text tokens")?;
 
-    let records = [
+    Ok([
         BillingRecord::count("tokens:input:audio", prompt_audio),
-        BillingRecord::count("tokens:input:text", prompt_text),
+        BillingRecord::count("tokens:input:text", prompt_text + prompt_unattributed),
         BillingRecord::count("tokens:input:audio:cached", cached_audio),
         BillingRecord::count("tokens:input:text:cached", cached_text),
         BillingRecord::count("tokens:input:audio:tool", tool_audio),
         BillingRecord::count("tokens:input:text:tool", tool_text),
         BillingRecord::count("tokens:output:audio", response_audio),
-        BillingRecord::count("tokens:output:text", response_text),
+        BillingRecord::count("tokens:output:text", response_text + response_unattributed),
         BillingRecord::count("tokens:thoughts", usage.thoughts_token_count as _),
-    ];
+    ])
+}
 
-    output.billing_records(
-        None,
-        Some(billing_scope.into()),
-        records,
-        BillingSchedule::Now,
-    )?;
-    Ok(())
+/// Returns the tokens of `total` that no modality in `details` accounts for.
+fn unattributed(total: u32, details: &Option<Vec<ModalityTokenCount>>) -> Option<usize> {
+    let attributed: usize = details
+        .iter()
+        .flatten()
+        .map(|detail| detail.token_count as usize)
+        .sum();
+    (total as usize).checked_sub(attributed)
 }
 
 fn modality_count(details: &Option<Vec<ModalityTokenCount>>, modality: &str) -> usize {
@@ -634,4 +659,43 @@ fn modality_count(details: &Option<Vec<ModalityTokenCount>>, modality: &str) -> 
 enum FlowControl {
     Continue,
     End,
+}
+
+#[cfg(test)]
+mod tests {
+    use context_switch_core::BillingRecordValue;
+
+    use super::*;
+
+    /// A usage report Gemini 3.8 Live sent for a function call: the prompt
+    /// details leave 67 tokens unexplained, and the response has no details.
+    #[test]
+    fn usage_records_bill_unattributed_tokens_as_text() {
+        let usage: UsageMetadata = serde_json::from_value(serde_json::json!({
+            "promptTokenCount": 736,
+            "promptTokensDetails": [
+                {"modality": "TEXT", "tokenCount": 383},
+                {"modality": "AUDIO", "tokenCount": 286}
+            ],
+            "responseTokenCount": 14,
+            "thoughtsTokenCount": 53,
+            "totalTokenCount": 803
+        }))
+        .unwrap();
+
+        let records = usage_records(&usage).unwrap();
+
+        let count = |name: &str| {
+            records
+                .iter()
+                .find(|record| record.name == name)
+                .map(|record| record.value.clone())
+        };
+        let expected = |count: usize| Some(BillingRecordValue::Count { count });
+        assert_eq!(count("tokens:input:text"), expected(383 + 67));
+        assert_eq!(count("tokens:input:audio"), expected(286));
+        assert_eq!(count("tokens:output:text"), expected(14));
+        assert_eq!(count("tokens:output:audio"), expected(0));
+        assert_eq!(count("tokens:thoughts"), expected(53));
+    }
 }
