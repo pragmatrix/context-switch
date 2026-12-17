@@ -23,6 +23,7 @@ async fn azure_transcribe_stops_promptly_after_stop() -> Result<()> {
         .with_env_filter(EnvFilter::from_default_env())
         .with_test_writer()
         .try_init();
+    crate::install_tls_crypto_provider();
 
     let (server_sender, mut server_receiver) = unbounded_channel();
     let mut context_switch = ContextSwitch::new(registry().into(), server_sender, None);

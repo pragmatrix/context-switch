@@ -16,6 +16,7 @@ use context_switch_core::{AudioFormat, AudioFrame, Conversation, Input, audio, s
 #[tokio::main]
 async fn main() -> Result<()> {
     dotenvy::dotenv_override()?;
+    context_switch::install_tls_crypto_provider();
 
     // Keep an output sink alive so Bluetooth headsets (e.g. AirPods) can switch to a
     // bidirectional profile before microphone capture starts.

@@ -63,6 +63,9 @@ tokio = { workspace = true }
 async-trait = { workspace = true }
 tracing-futures = "0.2.5"
 
+# The process-wide TLS crypto provider, see `install_tls_crypto_provider`.
+rustls = { workspace = true }
+
 # TODO: Is this needed?
 uuid = { workspace = true }
 

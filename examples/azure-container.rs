@@ -38,6 +38,7 @@ use rodio::DeviceSinkBuilder;
 #[tokio::main]
 async fn main() -> Result<()> {
     dotenvy::dotenv()?;
+    context_switch::install_tls_crypto_provider();
 
     // Keep an output sink alive so Bluetooth headsets (e.g. AirPods) can switch to a
     // bidirectional profile before microphone capture starts.
