@@ -49,7 +49,7 @@ pub const GEMINI_3_8_LIVE_EXTENDED_THINKING: &str =
   "gemini-3.8-live-extended-thinking";
 ```
 
-The integration uses the domain distinction in `CONTEXT.md`: a wire
+The integration uses the domain distinction in `GLOSSARY.md`: a wire
 `turnComplete` closes a **Model Turn**, while only `interactionStatus: IDLE`
 closes the **Dialog Interaction**.
 
