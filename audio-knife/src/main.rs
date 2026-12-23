@@ -44,6 +44,9 @@ use crate::mod_audio_fork::AudioForkEvent;
 
 const DEFAULT_PORT: u16 = 8123;
 
+/// The WebSocket subprotocol that the C++ mod_audio_fork requests by default.
+const AUDIO_FORK_SUBPROTOCOL: &str = "audio.drachtio.org";
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let env_path = dotenvy::dotenv_override();
@@ -191,7 +194,10 @@ async fn ws_get(
     axum::extract::State(state): axum::extract::State<State>,
     ws: WebSocketUpgrade,
 ) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| ws_driver(state.clone(), socket))
+    // Some WebSocket clients, such as tungstenite, reject the handshake when the server does not
+    // confirm the subprotocol they requested.
+    ws.protocols([AUDIO_FORK_SUBPROTOCOL])
+        .on_upgrade(move |socket| ws_driver(state.clone(), socket))
 }
 
 async fn ws_driver(state: State, websocket: WebSocket) {
